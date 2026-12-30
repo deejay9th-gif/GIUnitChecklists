@@ -46,7 +46,7 @@
         import { 
           LayoutDashboard, ListChecks, Activity, ClipboardCheck, History, 
           CheckCircle2, Loader2, ArrowLeft, User, Clock, MapPin, ChevronRight, 
-          AlertCircle, FileText, CalendarDays, XCircle, Trash2, Lock, Ban, BarChart3, Stethoscope, CheckSquare
+          AlertCircle, FileText, CalendarDays, XCircle, Trash2, Lock, Ban, BarChart3, Stethoscope, CheckSquare, Download
         } from 'lucide-react';
 
         // --- Configuration ---
@@ -348,7 +348,7 @@
             return { date: d, isUnitClosed, percentage: isUnitClosed ? 0 : Math.round((completed / totalAreas) * 100), completed, totalAreas };
           }).reverse(); 
 
-          // 6-Month Trend Graph Calculation (Added here to be available for rendering)
+          // 6-Month Trend Graph Calculation
           const monthlyTrendData = Array.from({length: 6}, (_, i) => {
             const d = new Date();
             d.setDate(1); 
@@ -689,6 +689,97 @@
 
             html += `</tbody></table><script>window.onload = () => { setTimeout(() => { window.print(); }, 250); }<\/script></body></html>`;
             printWindow.document.write(html); printWindow.document.close();
+          };
+
+          const exportToCSV = () => {
+            if (currentLogs.length === 0) return;
+
+            const headers = [
+              "Date",
+              "Time",
+              "Unit",
+              "Location",
+              "AuditType",
+              "StaffInitials",
+              "Status",
+              "DailyDone",
+              "DailyTotal",
+              "MissingOrExpiringItems",
+              "Comments",
+              "IsResolved",
+              "ResolvedBy",
+              "ResolveNote"
+            ];
+
+            const escapeCSV = (value) => {
+              if (value === null || value === undefined) return "";
+              const str = String(value).replace(/"/g, '""');
+              return /[",\n\r]/.test(str) ? `"${str}"` : str;
+            };
+
+            const rows = currentLogs.map((log) => {
+              const dateObj = getLogDate(log);
+              const dateStr = dateObj.toISOString().split('T')[0];
+              const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const unit = log.unit || 'Lady Sobell';
+              const location = log.type === 'unit_closure' ? 'Entire Unit' : (log.locationTitle || log.locationKey);
+              
+              let status = "Completed";
+              let dailyDone = "";
+              let dailyTotal = "";
+              let issues = [];
+
+              if (log.type === 'unit_closure') {
+                status = "Unit Closed";
+              } else if (log.type === 'room_closure') {
+                status = "Room Closed";
+              } else if (log.type === 'trolley_audit') {
+                const allItems = Object.keys(log.checklist || {});
+                const missingItems = allItems.filter(k => !log.checklist[k].checked);
+                const expiringItems = allItems.filter(k => log.checklist[k].expiry && checkExpiryWarning(log.checklist[k].expiry, dateStr));
+                dailyTotal = allItems.length;
+                dailyDone = allItems.length - missingItems.length;
+                status = missingItems.length === 0 ? "Fully Stocked" : "Missing Items";
+                if (missingItems.length > 0) issues.push(`Missing: ${missingItems.join('; ')}`);
+                if (expiringItems.length > 0) issues.push(`Expiring: ${expiringItems.join('; ')}`);
+              } else {
+                const dailyKeys = Object.keys(log.checklist || {}).filter(k => k.startsWith('daily_'));
+                dailyTotal = dailyKeys.length;
+                dailyDone = dailyKeys.filter(k => log.checklist[k]).length;
+                const missingDaily = dailyKeys.filter(k => !log.checklist[k]).map(k => k.replace('daily_', ''));
+                status = (dailyTotal === 0 || dailyDone === dailyTotal) ? "Completed" : "Incomplete";
+                if (missingDaily.length > 0) issues.push(`Missed: ${missingDaily.join('; ')}`);
+              }
+
+              return [
+                escapeCSV(dateStr),
+                escapeCSV(timeStr),
+                escapeCSV(unit),
+                escapeCSV(location),
+                escapeCSV(log.type || 'standard_audit'),
+                escapeCSV(log.initials),
+                escapeCSV(status),
+                escapeCSV(dailyDone),
+                escapeCSV(dailyTotal),
+                escapeCSV(issues.join(' | ')),
+                escapeCSV(log.comment || ''),
+                escapeCSV(log.isResolved ? 'Yes' : 'No'),
+                escapeCSV(log.resolvedBy || ''),
+                escapeCSV(log.resolveNote || '')
+              ].join(',');
+            });
+
+            const csvContent = [headers.join(','), ...rows].join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const safeUnit = selectedUnit.toLowerCase().replace(/\s+/g, '-');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `${safeUnit}-checklist-data.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
           };
 
           const NavItem = ({ icon, label, isActive, onClick }) => (
@@ -1044,7 +1135,6 @@
                                  const today = new Date();
                                  const isCurrentMonth = today.getFullYear() === targetYear && today.getMonth() === targetMonth;
                                  
-                                 // If looking at a past month, calculate out of the FULL month's days. If current month, calculate up to today.
                                  const maxDayToCalculate = isCurrentMonth ? today.getDate() : new Date(targetYear, targetMonth + 1, 0).getDate();
                                  
                                  const mLogs = currentLogs.filter(l => l.locationKey === key && l.timestamp && getLogDate(l).getMonth() === targetMonth && getLogDate(l).getFullYear() === targetYear);
@@ -1166,7 +1256,12 @@
                     {(historyTab === 'logs' || historyTab === 'compliance') && (
                       <div className="flex items-center justify-between px-2 pt-4">
                         <h2 className="font-extrabold text-xl text-gray-800">{historyTab === 'logs' ? 'Daily Audits' : 'Weekly Overview'}</h2>
-                        {currentLogs.length > 0 && <button onClick={exportToPDF} className="flex items-center gap-1.5 text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-xl border border-blue-200 hover:bg-blue-100"><FileText className="w-4 h-4" /> Save Weekly PDF</button>}
+                        {currentLogs.length > 0 && (
+                          <div className="flex items-center gap-2">
+                            <button onClick={exportToCSV} className="flex items-center gap-1 text-xs font-bold text-green-700 bg-green-50 px-3 py-2 rounded-xl border border-green-200 hover:bg-green-100"><Download className="w-4 h-4" /> CSV</button>
+                            <button onClick={exportToPDF} className="flex items-center gap-1.5 text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-xl border border-blue-200 hover:bg-blue-100"><FileText className="w-4 h-4" /> PDF</button>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -1312,7 +1407,7 @@
                                 {expiringItems.length > 0 && <span className="text-[10px] px-2.5 py-1 bg-orange-50 text-orange-700 rounded-lg border border-orange-200 font-extrabold uppercase tracking-wide flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Expiring Soon ({expiringItems.length})</span>}
                               </div>
                               {!isPerfect && <div className="mt-2 text-xs text-red-600 bg-red-50 p-3 rounded-2xl border border-red-100"><span className="font-bold uppercase tracking-wider text-[9px] block mb-1">Missing Items:</span>{missingItems.join(', ')}</div>}
-                              {expiringItems.length > 0 && <div className="mt-2 text-xs text-orange-700 bg-orange-50 p-3 rounded-2xl border border-orange-200"><span className="font-bold uppercase tracking-wider text-[9px] block mb-1">Items Exiring Soon:</span>{expiringItems.join(', ')}</div>}
+                              {expiringItems.length > 0 && <div className="mt-2 text-xs text-orange-700 bg-orange-50 p-3 rounded-2xl border border-orange-200"><span className="font-bold uppercase tracking-wider text-[9px] block mb-1">Items Expiring Soon:</span>{expiringItems.join(', ')}</div>}
                               {log.comment && <div className="mt-3 p-3 bg-gray-50 rounded-2xl border border-gray-100 text-sm text-gray-600 italic"><span className="font-bold text-gray-500 not-italic block text-[10px] uppercase tracking-wider mb-1">Notes:</span>"{log.comment}"</div>}
                               {log.isResolved && <div className="mt-2 text-xs text-green-800 bg-green-50 p-2 rounded-lg border border-green-100 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" /><span><strong>Resolved:</strong> {log.resolveNote} (by {log.resolvedBy})</span></div>}
                             </div>
