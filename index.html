@@ -205,7 +205,7 @@
           const [loading, setLoading] = useState(true);
           const [submitting, setSubmitting] = useState(false);
           const [error, setError] = useState(null);
-          const [messageBox, setMessageBox] = useState(null); // Added for Duplicate Warning
+          const [messageBox, setMessageBox] = useState(null);
           
           const [deleteConfirmId, setDeleteConfirmId] = useState(null);
           const [pinInput, setPinInput] = useState('');
@@ -229,7 +229,7 @@
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
           });
 
-          // --- HELPERS (MOVED TO TOP TO PREVENT CRASHES) ---
+          // --- HELPERS ---
           const formatDate = (timestamp) => {
             if (!timestamp) return "";
             try {
@@ -373,16 +373,16 @@
                 const mLogs = currentLogs.filter(l => l.locationKey === key && l.timestamp && getLogDate(l).getMonth() === targetMonth && getLogDate(l).getFullYear() === targetYear);
                 for (let day = 1; day <= maxDayToCalculate; day++) {
                     const checkDate = new Date(targetYear, targetMonth, day);
-                    if (checkDate.getDay() === 0 || checkDate.getDay() === 6) continue; // Skip weekends
+                    if (checkDate.getDay() === 0 || checkDate.getDay() === 6) continue;
 
                     const closureLog = currentLogs.find(log =>
                         (log.type === 'unit_closure' || (log.type === 'room_closure' && log.locationKey === key)) &&
                         isSameDay(getLogDate(log), checkDate)
                     );
-                    if (closureLog) continue; // Skip closed days for required calculations
+                    if (closureLog) continue;
 
                     if (key === 'bleed_trolley') {
-                        if (checkDate.getDay() === 1) { // Monday only
+                        if (checkDate.getDay() === 1) {
                             areaRequired++;
                             totalRequired++;
                             if (mLogs.some(log => isSameDay(getLogDate(log), checkDate))) {
@@ -413,12 +413,10 @@
           const getDailyTasks = (locKey, unit) => {
             let tasks = [...(CHECKLIST_DATA[locKey]?.daily || [])];
             
-            // Remove emergency trolley from Room 1 and 2 globally
             if (locKey === 'room1' || locKey === 'room2') {
               tasks = tasks.filter(task => !task.toLowerCase().includes('emergency trolley'));
             }
             
-            // Lady Sobell logic vs Endoscopy Suite
             if (unit === 'Lady Sobell') {
               if (locKey === 'room1' || locKey === 'room2') {
                 tasks = tasks.filter(task => !task.toLowerCase().includes('fridge'));
@@ -428,7 +426,7 @@
                   tasks.push('Clean and Check fridge temperature');
                 }
               }
-            } else { // Endoscopy Suite logic
+            } else {
               if (locKey === 'room1') {
                 tasks = tasks.filter(task => task !== 'Dust X-Ray machine');
               }
@@ -439,12 +437,10 @@
           const getWeeklyTasks = (locKey, unit) => {
             let tasks = [...(CHECKLIST_DATA[locKey]?.weekly || [])];
             
-            // Remove emergency trolley from Room 1 and 2 globally
             if (locKey === 'room1' || locKey === 'room2') {
               tasks = tasks.filter(task => !task.toLowerCase().includes('emergency trolley'));
             }
             
-            // Lady Sobell logic
             if (unit === 'Lady Sobell') {
               if (locKey === 'room1' || locKey === 'room2') {
                 tasks = tasks.filter(task => !task.toLowerCase().includes('fridge'));
@@ -503,7 +499,7 @@
               
               // --- MANDATORY WEEKLY CHECK ON MONDAYS ---
               if (!isRoomClosed && selectedLocKey !== 'bleed_trolley') {
-                if (targetTimestamp.getDay() === 1) { // 1 = Monday
+                if (targetTimestamp.getDay() === 1) {
                   const weeklyTasks = getWeeklyTasks(selectedLocKey, selectedUnit);
                   const hasMissedWeekly = weeklyTasks.some(task => !checklist[`weekly_${task}`]);
                   
@@ -517,7 +513,6 @@
                   }
                 }
               }
-              // ------------------------------------------
 
               // --- DUPLICATE CHECK LOGIC ---
               const isDuplicate = currentLogs.some(log => 
@@ -534,7 +529,6 @@
                 });
                 return;
               }
-              // ------------------------------
 
               const payload = {
                 initials: initials.toUpperCase(), locationKey: selectedLocKey,
@@ -645,7 +639,7 @@
                 const dateStr = dateObj.toLocaleDateString();
                 const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                 const dateLogicStr = dateObj.toISOString().split('T')[0];
-                const lateEntryHtml = ''; // Hidden intentionally for clean audits
+                const lateEntryHtml = '';
                 
                 if (log.type === 'unit_closure' || log.type === 'room_closure') {
                   const isUnit = log.type === 'unit_closure';
@@ -692,7 +686,7 @@
           };
 
           const exportToCSV = () => {
-            if (currentLogs.length === 0) return;
+            if (logs.length === 0) return;
 
             const headers = [
               "Date",
@@ -717,7 +711,7 @@
               return /[",\n\r]/.test(str) ? `"${str}"` : str;
             };
 
-            const rows = currentLogs.map((log) => {
+            const rows = logs.map((log) => {
               const dateObj = getLogDate(log);
               const dateStr = dateObj.toISOString().split('T')[0];
               const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -773,9 +767,8 @@
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
-            const safeUnit = selectedUnit.toLowerCase().replace(/\s+/g, '-');
             link.setAttribute('href', url);
-            link.setAttribute('download', `${safeUnit}-checklist-data.csv`);
+            link.setAttribute('download', 'gi-unit-all-checklist-data.csv');
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
@@ -1149,7 +1142,7 @@
                                      if (closureLog) continue;
                                      
                                      if (key === 'bleed_trolley') {
-                                         if (d.getDay() === 1) { // Monday
+                                         if (d.getDay() === 1) {
                                              requiredDays++;
                                              if (mLogs.some(log => isSameDay(getLogDate(log), d))) completedDays++;
                                          }
@@ -1462,7 +1455,7 @@
 
               {/* --- Footer --- */}
               <footer className="max-w-md mx-auto px-4 pb-8 pt-4 text-center">
-                <p className="text-[10px] text-gray-400 font-medium leading-relaxed">&copy; {new Date().getFullYear()} Developed by Darryl James Tolentino, Junior Charge Nurse, Endoscopy Unit WPH through Gemini.</p>
+                <p className="text-[10px] text-gray-400 font-medium leading-relaxed">&copy; {new Date().getFullYear()} Developed by Darryl James Tolentino, Charge Nurse, Endoscopy Unit WPH through Gemini.</p>
               </footer>
 
               {/* --- Bottom Navigation --- */}
